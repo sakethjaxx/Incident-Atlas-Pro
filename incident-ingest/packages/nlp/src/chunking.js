@@ -14,6 +14,8 @@
  * Pure functions — no DB, no model calls.
  */
 
+import { splitSentences } from "./sentences.js";
+
 export const CHUNKING = Object.freeze({
   /** Target max characters per paragraph chunk. */
   MAX_CHUNK_CHARS: 700,
@@ -36,8 +38,18 @@ function splitParagraphs(text) {
     .filter(Boolean);
 }
 
-function splitSentences(text) {
-  return (text.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) ?? [text]).map((s) => s.trim()).filter(Boolean);
+/** Break a sentence longer than maxChars on word boundaries (or hard, if it has none). */
+function splitLongSentence(sentence, maxChars) {
+  const parts = [];
+  let rest = sentence;
+  while (rest.length > maxChars) {
+    const space = rest.lastIndexOf(" ", maxChars);
+    const cut = space > 0 ? space : maxChars;
+    parts.push(rest.slice(0, cut));
+    rest = rest.slice(cut).trimStart();
+  }
+  if (rest) parts.push(rest);
+  return parts;
 }
 
 /**
@@ -63,7 +75,7 @@ export function chunkText(text, opts = {}) {
       continue;
     }
     let current = "";
-    for (const sentence of splitSentences(paragraph)) {
+    for (const sentence of splitSentences(paragraph).flatMap((s) => splitLongSentence(s, maxChars))) {
       if (current && current.length + sentence.length + 1 > maxChars) {
         units.push(current);
         current = sentence;
@@ -80,8 +92,9 @@ export function chunkText(text, opts = {}) {
   for (const unit of units) {
     if (current && current.length + unit.length + 1 > maxChars) {
       chunks.push(current);
-      const tail = current.slice(Math.max(0, current.length - overlap));
-      current = overlap > 0 ? `${tail} ${unit}`.trim() : unit;
+      // Shrink the overlap when needed so a chunk never exceeds maxChars.
+      const room = Math.min(overlap, maxChars - unit.length - 1);
+      current = room > 0 ? `${current.slice(-room)} ${unit}`.trim() : unit;
     } else {
       current = current ? `${current}\n${unit}` : unit;
     }

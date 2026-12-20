@@ -1,4 +1,4 @@
-import { tokenizeForRetrieval, getRagConfig, extractKeyFact, isComparisonQuestion, buildComparisonAnswer } from "@pkg/nlp";
+import { splitSentences, tokenizeForRetrieval, getRagConfig, extractKeyFact, isComparisonQuestion, buildComparisonAnswer } from "@pkg/nlp";
 import { searchIncidents, retrieveChunkEvidence } from "@pkg/db";
 import {
   DOCUMENT_SCOPE_SOURCE,
@@ -192,7 +192,8 @@ export async function answerQuestion(client, body, opts = {}) {
       if (fact.found && fact.value) {
         const cit = citations.find((c) => c.sectionId === fact.sectionId);
         if (cit) {
-          answer = `${fact.sentence.trim()} [${cit.label}].`;
+          // Cite before the full stop, or citation validation sees an uncited sentence.
+          answer = `${stripTrailingSentencePunctuation(fact.sentence)} [${cit.label}].`;
         }
       }
     }
@@ -501,10 +502,6 @@ function detectIntent(question) {
   return { sectionType: null };
 }
 
-function isComparisonQuestion(question) {
-  return /\b(compare|versus|vs\.?|difference|different|similar)\b/i.test(question);
-}
-
 function insufficient(reasonCode, message, debug = null) {
   return { ok: false, reasonCode, message, debug };
 }
@@ -533,12 +530,6 @@ function buildExtractiveAnswer(citations, questionText = "") {
       return `${excerpt} [${citation.label}].`;
     })
     .join(" ");
-}
-
-function splitSentences(text) {
-  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
-  // Split on sentence-ending punctuation followed by space/end, but keep the dot.
-  return clean.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) ?? [clean];
 }
 
 function validateAnswerCitations(answer, citations, evidence) {

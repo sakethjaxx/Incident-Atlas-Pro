@@ -206,6 +206,54 @@
         "Orchestrator",
         "both servers"
       ]
+    },
+    {
+      "id": "held-unanswerable-1",
+      "type": "refusal",
+      "question": "What caused the Zoom outage in August 2020?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-2",
+      "type": "refusal",
+      "question": "How did Netflix fix its 2012 Christmas Eve outage?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-3",
+      "type": "refusal",
+      "question": "How long was the Roblox platform down in October 2021?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-4",
+      "type": "refusal",
+      "question": "Why did the Fastly customer configuration bug take down Reddit in 2021?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-5",
+      "type": "refusal",
+      "question": "How many Robinhood customers were affected by the March 2020 trading outage?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-6",
+      "type": "refusal",
+      "question": "What was the root cause of the Atlassian site deletion in April 2022?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-7",
+      "type": "refusal",
+      "question": "why did the spotify login service fail in march 2022",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-8",
+      "type": "refusal",
+      "question": "How was the Heroku OAuth token breach resolved?",
+      "expectRefusal": true
     }
   ]
 }

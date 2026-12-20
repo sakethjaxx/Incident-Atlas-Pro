@@ -320,6 +320,7 @@ export {
   buildChunksForIncident,
   buildChunkEmbeddingText,
 } from "./chunking.js";
+export { splitSentences } from "./sentences.js";
 
 export { RRF_K, rrfFuse, buildRetrievalTrace } from "./fusion.js";
 
