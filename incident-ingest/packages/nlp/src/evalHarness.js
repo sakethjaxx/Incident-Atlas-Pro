@@ -21,7 +21,7 @@
  * Returns structured results that can be compared against thresholds.
  */
 
-import { tokenizeForRetrieval } from "./index.js";
+import { cosineSimilarity, createEmbedding, tokenizeForRetrieval } from "./index.js";
 import { extractKeyFact, isComparisonQuestion, classifyQuestion } from "./factExtract.js";
 import { expandQueryAcronyms } from "./acronyms.js";
 
@@ -280,13 +280,10 @@ export function measureAcronymCoverage(fixture) {
  * @param {number} [threshold=0.15]
  * @returns {{ recall: boolean, topScore: number }}
  */
-export async function measureRetrievalRecall(fixture, threshold = 0.15) {
+export function measureRetrievalRecall(fixture, threshold = 0.15) {
   if (!fixture.evidence || fixture.evidence.length === 0) {
     return { recall: !fixture.answerableWithEvidence, topScore: 0 };
   }
-
-  // Dynamic import to avoid loading the TF-IDF corpus eagerly (OOM risk in test workers)
-  const { createEmbedding, cosineSimilarity } = await import("./index.js");
 
   const qEmbed = createEmbedding(fixture.question);
   if (!qEmbed) return { recall: false, topScore: 0 };

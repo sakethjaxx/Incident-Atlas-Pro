@@ -1,0 +1,259 @@
+{
+  "description": "Held out questions over incidents that real_queries.json never asks about. Every expected fact is verbatim in the source report. Written before the answer logic was changed. Do not tune against these.",
+  "queries": [
+    {
+      "id": "held-aws-impact",
+      "type": "qa",
+      "incidentKey": "aws-s3-us-east-1-2017",
+      "question": "How long was Amazon S3 unavailable in US-EAST-1 in February 2017?",
+      "expectedKeyFacts": [
+        "3 hours and 13 minutes"
+      ]
+    },
+    {
+      "id": "held-aws-cause",
+      "type": "qa",
+      "incidentKey": "aws-s3-us-east-1-2017",
+      "question": "What caused the AWS S3 outage in 2017?",
+      "expectedKeyFacts": [
+        "incorrect input parameter",
+        "index servers",
+        "quorum"
+      ]
+    },
+    {
+      "id": "held-slack-cause",
+      "type": "qa",
+      "incidentKey": "slack-connection-storm-2021",
+      "question": "Why did Slack go down on the first working day of January 2021?",
+      "expectedKeyFacts": [
+        "Consul",
+        "reconnect",
+        "cache"
+      ]
+    },
+    {
+      "id": "held-slack-fix",
+      "type": "qa",
+      "incidentKey": "slack-connection-storm-2021",
+      "question": "How did Slack prevent future connection storms?",
+      "expectedKeyFacts": [
+        "exponential backoff",
+        "jitter",
+        "pre-warmed"
+      ]
+    },
+    {
+      "id": "held-redis-impact",
+      "type": "qa",
+      "incidentKey": "redis-oom-cache-stampede-2022",
+      "question": "How long was the Monzo balance lookup service unavailable in August 2022?",
+      "expectedKeyFacts": [
+        "1 hour 42 minutes"
+      ]
+    },
+    {
+      "id": "held-redis-cause",
+      "type": "qa",
+      "incidentKey": "redis-oom-cache-stampede-2022",
+      "question": "What was the root cause of the Monzo Redis cache stampede?",
+      "expectedKeyFacts": [
+        "batch job",
+        "eviction",
+        "PostgreSQL"
+      ]
+    },
+    {
+      "id": "held-kubernetes-cause",
+      "type": "qa",
+      "incidentKey": "kubernetes-oomkill-cascade-2023",
+      "question": "Why did the Notion collaboration-service pods get OOMKilled?",
+      "expectedKeyFacts": [
+        "v2.14.1",
+        "WebSocket",
+        "listener"
+      ]
+    },
+    {
+      "id": "held-kubernetes-fix",
+      "type": "qa",
+      "incidentKey": "kubernetes-oomkill-cascade-2023",
+      "question": "How was the Notion memory leak fixed?",
+      "expectedKeyFacts": [
+        "v2.14.2",
+        "deregistration",
+        "1GB"
+      ]
+    },
+    {
+      "id": "held-ssl-impact",
+      "type": "qa",
+      "incidentKey": "ssl-cert-expiry-2021",
+      "question": "How many PagerDuty webhooks were dropped in June 2021?",
+      "expectedKeyFacts": [
+        "18,400"
+      ]
+    },
+    {
+      "id": "held-ssl-cause",
+      "type": "qa",
+      "incidentKey": "ssl-cert-expiry-2021",
+      "question": "Why did the PagerDuty webhook certificate expire without anyone noticing?",
+      "expectedKeyFacts": [
+        "manually provisioned",
+        "alias",
+        "not actively monitored"
+      ]
+    },
+    {
+      "id": "held-stripe-impact",
+      "type": "qa",
+      "incidentKey": "stripe-api-connection-pool-2019",
+      "question": "How long did the Stripe payment API latency degradation last in July 2019?",
+      "expectedKeyFacts": [
+        "2 hours 53 minutes"
+      ]
+    },
+    {
+      "id": "held-stripe-cause",
+      "type": "qa",
+      "incidentKey": "stripe-api-connection-pool-2019",
+      "question": "What caused the Stripe connection pool exhaustion?",
+      "expectedKeyFacts": [
+        "metadata",
+        "separate database connection",
+        "external HTTP call"
+      ]
+    },
+    {
+      "id": "held-bullmq-cause",
+      "type": "qa",
+      "incidentKey": "bullmq-worker-deadlock-2023",
+      "question": "Why did the Render notification workers deadlock?",
+      "expectedKeyFacts": [
+        "MULTI/EXEC",
+        "WATCH",
+        "EXECABORT"
+      ]
+    },
+    {
+      "id": "held-bullmq-fix",
+      "type": "qa",
+      "incidentKey": "bullmq-worker-deadlock-2023",
+      "question": "How was the Render BullMQ deadlock resolved?",
+      "expectedKeyFacts": [
+        "Lua script",
+        "stall detection"
+      ]
+    },
+    {
+      "id": "held-disk-impact",
+      "type": "qa",
+      "incidentKey": "disk-full-logging-2022",
+      "question": "What percentage of trace spans did Honeycomb drop in November 2022?",
+      "expectedKeyFacts": [
+        "14%"
+      ]
+    },
+    {
+      "id": "held-disk-cause",
+      "type": "qa",
+      "incidentKey": "disk-full-logging-2022",
+      "question": "What was the root cause of the Honeycomb disk exhaustion?",
+      "expectedKeyFacts": [
+        "logrotate",
+        "permission",
+        "/data partition"
+      ]
+    },
+    {
+      "id": "held-cdn-cause",
+      "type": "qa",
+      "incidentKey": "cdn-cache-poisoning-500s-2023",
+      "question": "Why did Vercel users keep seeing 500 errors after the origin recovered?",
+      "expectedKeyFacts": [
+        "VCL",
+        "TTL",
+        "error responses"
+      ]
+    },
+    {
+      "id": "held-cdn-fix",
+      "type": "qa",
+      "incidentKey": "cdn-cache-poisoning-500s-2023",
+      "question": "How was the Vercel CDN cache misconfiguration fixed?",
+      "expectedKeyFacts": [
+        "TTL to 0",
+        "if-else"
+      ]
+    },
+    {
+      "id": "held-github-impact",
+      "type": "qa",
+      "incidentKey": "github-mysql-failover-2018",
+      "question": "How long did the GitHub October 2018 MySQL degradation last?",
+      "expectedKeyFacts": [
+        "24 hours and 11 minutes"
+      ]
+    },
+    {
+      "id": "held-github-cause",
+      "type": "qa",
+      "incidentKey": "github-mysql-failover-2018",
+      "question": "What caused the GitHub October 2018 data inconsistencies?",
+      "expectedKeyFacts": [
+        "43-second network partition",
+        "Orchestrator",
+        "both servers"
+      ]
+    },
+    {
+      "id": "held-unanswerable-1",
+      "type": "refusal",
+      "question": "What caused the Zoom outage in August 2020?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-2",
+      "type": "refusal",
+      "question": "How did Netflix fix its 2012 Christmas Eve outage?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-3",
+      "type": "refusal",
+      "question": "How long was the Roblox platform down in October 2021?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-4",
+      "type": "refusal",
+      "question": "Why did the Fastly customer configuration bug take down Reddit in 2021?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-5",
+      "type": "refusal",
+      "question": "How many Robinhood customers were affected by the March 2020 trading outage?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-6",
+      "type": "refusal",
+      "question": "What was the root cause of the Atlassian site deletion in April 2022?",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-7",
+      "type": "refusal",
+      "question": "why did the spotify login service fail in march 2022",
+      "expectRefusal": true
+    },
+    {
+      "id": "held-unanswerable-8",
+      "type": "refusal",
+      "question": "How was the Heroku OAuth token breach resolved?",
+      "expectRefusal": true
+    }
+  ]
+}

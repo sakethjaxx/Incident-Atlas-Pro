@@ -68,6 +68,18 @@ Incident Atlas Pro centralizes incident records so past operational knowledge ca
 - Production Dockerfiles for API and worker.
 - Production Compose file with health checks and persistent volumes.
 
+## Measured Answer Quality
+
+Scored through the live API against 16 reports based on public postmortems, with the default offline stack (no language model, no paid service).
+
+| Measure | Before | After |
+|---|---|---|
+| Answers citing the right incident | 30% | **95%** |
+| Expected facts present in the answer | 15% | **65%** |
+| Questions about unknown companies correctly refused | 38% | **75%** |
+
+These are held out questions: 20 answerable and 8 unanswerable, written before the answer logic was changed and never used for tuning. "Before" is the first version that could start. Run them with `pnpm eval:heldout`, or `pnpm eval:real` for the tuning set.
+
 ## Tech Stack
 
 - Node.js

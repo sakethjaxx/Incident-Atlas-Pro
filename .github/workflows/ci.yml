@@ -1,0 +1,81 @@
+name: CI Pipeline
+
+# This file must stay at the repository root. GitHub ignores workflows in subfolders.
+on:
+  push:
+    branches: [main, "feat/**", "fix/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: incident-ingest
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: incident_ingest
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/incident_ingest
+      REDIS_URL: redis://localhost:6379
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile
+
+      # Uploads need an S3 compatible store. moto is a free local stand in.
+      - name: Start object storage
+        run: |
+          pipx install "moto[server]"
+          moto_server -p 9000 > /tmp/moto.log 2>&1 &
+
+      - name: Generate client and apply migrations
+        run: |
+          pnpm --filter @app/api exec prisma generate
+          pnpm --filter @app/api exec prisma migrate deploy
+
+      - name: All package tests
+        run: pnpm -r --stream --workspace-concurrency=1 test
+
+      - name: Answer quality gate on real postmortems
+        env:
+          ADMIN_TOKEN: ci-only
+          PORT: "3001"
+          INGEST_RATE_LIMIT_PER_MIN: "1000"
+          READ_RATE_LIMIT_PER_MIN: "1000"
+          QA_RATE_LIMIT_PER_MIN: "1000"
+        run: |
+          pnpm --filter @app/api start > /tmp/api.log 2>&1 &
+          for i in $(seq 30); do curl -sf localhost:3001/health > /dev/null && break; sleep 1; done
+          node scripts/eval-real.mjs --gate
+          node scripts/eval-real.mjs --heldout --gate

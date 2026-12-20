@@ -210,6 +210,15 @@ describe("extractKeyFact", () => {
     expect(result.sectionId).toBe("sec-cause-1");
   });
 
+  it.each([
+    ["What was the root cause of the outage?", "The outage was caused by an expired certificate."],
+    ["Why did checkout fail?", "Failures were due to a full disk, triggered by verbose logging."],
+  ])("terminates on an ordinary cause question: %s", (question, text) => {
+    const result = extractKeyFact(question, [{ text, sectionId: "s", incidentId: "i" }]);
+    expect(result.found).toBe(true);
+    expect(result.allMatches.length).toBeLessThan(10);
+  });
+
   it("returns found=false for unanswerable question (no evidence)", () => {
     const result = extractKeyFact("How long did the outage last?", []);
     expect(result.found).toBe(false);

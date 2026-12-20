@@ -22,6 +22,8 @@
  *   best evidence sentence, not to replace citation generation.
  */
 
+import { splitSentences } from "./sentences.js";
+
 // ── Fact-type patterns ────────────────────────────────────────────────────────
 // Each entry: { type, questionPatterns[], extractPatterns[] }
 
@@ -109,21 +111,6 @@ const FACT_TYPES = [
   },
 ];
 
-// ── Sentence splitter ─────────────────────────────────────────────────────────
-
-/**
- * Split text into sentences for fine-grained extraction.
- *
- * @param {string} text
- * @returns {string[]}
- */
-function splitIntoSentences(text) {
-  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
-  // Split on sentence-ending punctuation followed by space or end of string
-  const parts = clean.match(/[^.!?\n]+[.!?\n]+(?:\s|$)|[^.!?\n]+$/g) ?? [clean];
-  return parts.map((s) => s.trim()).filter(Boolean);
-}
-
 // ── Scoring ───────────────────────────────────────────────────────────────────
 
 /**
@@ -136,14 +123,13 @@ function splitIntoSentences(text) {
 function scoreSentence(sentence, factType) {
   const matches = [];
   for (const pattern of factType.extractPatterns) {
-    const re = new RegExp(pattern.source, pattern.flags);
-    let match;
-    while ((match = re.exec(sentence)) !== null) {
+    // matchAll always advances. A bare exec() loop never ends when a pattern
+    // lacks the global flag, which used to exhaust memory and kill the API.
+    const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
+    for (const match of sentence.matchAll(new RegExp(pattern.source, flags))) {
       // Use first capture group if present, otherwise the full match
       const value = (match[1] ?? match[0]).replace(/\s+/g, " ").trim();
-      if (value && value.length >= 1) matches.push(value);
-      // Safety guard against infinite loops on zero-length matches
-      if (match.index === re.lastIndex) re.lastIndex++;
+      if (value) matches.push(value);
     }
   }
   return { score: matches.length, matches };
@@ -208,7 +194,7 @@ export function extractKeyFact(question, evidence) {
   const allMatches = [];
 
   for (const item of evidence) {
-    const sentences = splitIntoSentences(item.text ?? "");
+    const sentences = splitSentences(item.text);
     for (const sentence of sentences) {
       const { score, matches } = scoreSentence(sentence, factType);
       allMatches.push(...matches);

@@ -1,15 +1,28 @@
 import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { buildComparisonAnswer } from "@pkg/nlp";
-import { authorizeLocalNetwork } from "../lib/auth.js";
+import { requireRead } from "../middleware/auth.js";
+import { publicReadLimiter } from "../middleware/rateLimit.js";
+import { isUuid } from "../lib/eval.js";
 
 export const compareRouter = Router();
 
-compareRouter.post("/compare", authorizeLocalNetwork, async (req, res, next) => {
+const MAX_INCIDENTS = 10;
+
+compareRouter.post("/compare", requireRead, publicReadLimiter, async (req, res, next) => {
   try {
-    const { incidentIds, question = "compare" } = req.body;
+    const { incidentIds, question = "compare" } = req.body ?? {};
     if (!Array.isArray(incidentIds) || incidentIds.length < 2) {
       return res.status(400).json({ error: "At least 2 incidentIds are required for comparison" });
+    }
+    if (incidentIds.length > MAX_INCIDENTS) {
+      return res.status(400).json({ error: `At most ${MAX_INCIDENTS} incidentIds can be compared` });
+    }
+    if (!incidentIds.every(isUuid)) {
+      return res.status(400).json({ error: "incidentIds must be valid UUIDs" });
+    }
+    if (typeof question !== "string") {
+      return res.status(400).json({ error: "question must be a string" });
     }
 
     const incidents = await prisma.incident.findMany({

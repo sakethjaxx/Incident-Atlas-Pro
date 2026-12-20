@@ -320,6 +320,8 @@ export {
   buildChunksForIncident,
   buildChunkEmbeddingText,
 } from "./chunking.js";
+export { splitSentences } from "./sentences.js";
+export { detectSectionIntent, extractNames } from "./intent.js";
 
 export { RRF_K, rrfFuse, buildRetrievalTrace } from "./fusion.js";
 
