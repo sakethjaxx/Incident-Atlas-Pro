@@ -1,7 +1,7 @@
 /**
  * RAG evaluation against 6 real open-source postmortem reports.
  * Usage:
- *   node scripts/eval-real.mjs [--fresh]   (--fresh clears existing data first)
+ *   node scripts/eval-real.mjs [--fresh] [--heldout]   (--fresh clears existing data first)
  *
  * Outputs per-query results with:
  *   - status (answered / refused / error)
@@ -25,13 +25,15 @@ const ROOT = join(__dir, "..");
 const API_URL = process.env.API_URL ?? "http://localhost:3001";
 const TOKEN = process.env.ADMIN_TOKEN ?? "dev-secret";
 const FRESH = process.argv.includes("--fresh");
+// --heldout scores questions that were never used to tune the answer logic.
+const QUERIES = process.argv.includes("--heldout") ? "heldout_queries.json" : "real_queries.json";
 
 const incidentsV1 = JSON.parse(readFileSync(join(ROOT, "fixtures/eval/real_incidents.json"), "utf8"));
 const incidentsV2Path = join(ROOT, "fixtures/eval/corpus_v2.json");
 let incidentsV2 = [];
 try { incidentsV2 = JSON.parse(readFileSync(incidentsV2Path, "utf8")); } catch { /* not required */ }
 const incidents = [...incidentsV1, ...incidentsV2];
-const evalSet = JSON.parse(readFileSync(join(ROOT, "fixtures/eval/real_queries.json"), "utf8"));
+const evalSet = JSON.parse(readFileSync(join(ROOT, "fixtures/eval", QUERIES), "utf8"));
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
