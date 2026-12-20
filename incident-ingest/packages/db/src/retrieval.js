@@ -13,6 +13,7 @@ import {
   scanCodes,
   deserializeQuantized,
   expandQueryAcronyms,
+  detectSectionIntent,
 } from "@pkg/nlp";
 
 const VECTOR_MATCH_THRESHOLD = 0.25;
@@ -895,23 +896,6 @@ async function chunkTurboquantCandidates(client, queryVector, filters, limit, co
   }
 
   return { approx, verified };
-}
-
-/**
- * Map question text to a SectionType intent for retrieval boosting.
- * Order matters: "fix" before "cause" so "what fixed the issue" resolves correctly.
- * Returns null when no intent is confidently detected.
- *
- * @param {string} question
- * @returns {"fix"|"rootcause"|"impact"|"timeline"|null}
- */
-function detectSectionIntent(question) {
-  const q = String(question ?? "").toLowerCase();
-  if (/\b(fix|prevent|implement|remediat|mitigat|resolv|going forward|after the incident|corrective|post-incident)\b/.test(q)) return "fix";
-  if (/\b(root.?cause|why|caus|trigger|led to|underlying|reason|what (went|happened))\b/.test(q)) return "rootcause";
-  if (/\b(impact|affect|outage|downtime|how long|duration|unavailabl|how many (user|customer|request))\b/.test(q)) return "impact";
-  if (/\b(when|timeline|sequence|what time|order of event|first detect)\b/.test(q)) return "timeline";
-  return null;
 }
 
 /**

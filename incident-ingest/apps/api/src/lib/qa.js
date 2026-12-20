@@ -1,4 +1,4 @@
-import { splitSentences, tokenizeForRetrieval, getRagConfig, extractKeyFact, isComparisonQuestion, buildComparisonAnswer } from "@pkg/nlp";
+import { detectSectionIntent, extractNames, splitSentences, tokenizeForRetrieval, getRagConfig, extractKeyFact, isComparisonQuestion, buildComparisonAnswer } from "@pkg/nlp";
 import { searchIncidents, retrieveChunkEvidence } from "@pkg/db";
 import {
   DOCUMENT_SCOPE_SOURCE,
@@ -151,9 +151,11 @@ export async function answerQuestion(client, body, opts = {}) {
   let generationDebug = null;
 
   if (config.qa.provider === "ollama") {
+    // The model needs whole sections; citation.excerpt is cut to 320 characters for display.
+    const context = citations.map((citation, i) => ({ ...citation, excerpt: selectedEvidence[i].text }));
     const generated = opts.onToken
-      ? await tryOllamaAnswerStream({ question: request.question, citations }, config, opts.onToken)
-      : await tryOllamaAnswer({ question: request.question, citations }, config);
+      ? await tryOllamaAnswerStream({ question: request.question, citations: context }, config, opts.onToken)
+      : await tryOllamaAnswer({ question: request.question, citations: context }, config);
     if (generated?.insufficient) {
       return buildRefusal({
         reasonCode: "insufficient_evidence",
@@ -187,20 +189,7 @@ export async function answerQuestion(client, body, opts = {}) {
       if (comp.hasComparison) answer = comp.answer;
     }
 
-    if (!answer) {
-      const fact = extractKeyFact(request.question, selectedEvidence);
-      if (fact.found && fact.value) {
-        const cit = citations.find((c) => c.sectionId === fact.sectionId);
-        if (cit) {
-          // Cite before the full stop, or citation validation sees an uncited sentence.
-          answer = `${stripTrailingSentencePunctuation(fact.sentence)} [${cit.label}].`;
-        }
-      }
-    }
-
-    if (!answer) {
-      answer = buildExtractiveAnswer(citations.slice(0, MAX_CITED_SECTIONS), request.question);
-    }
+    if (!answer) answer = buildExtractiveAnswer(selectedEvidence, citations, request.question);
   }
 
   const validation = validateAnswerCitations(answer, citations, selectedEvidence);
@@ -300,13 +289,15 @@ export async function retrieveEvidence(client, request, config = getRagConfig())
     );
 
     if (evidence.length > 0) {
+      const direct = await addIntentSections(client, request.question, evidence);
+      const added = direct.slice(evidence.length);
       if (request.includeGraphContext) {
         const incidentIds = [...new Set(evidence.map((item) => item.incidentId))];
         const graphEvidence = await fetchGraphEvidence(client, incidentIds);
         evidence.push(...graphEvidence);
       }
       return {
-        evidence: dedupeAndRankEvidence(evidence, request.maxEvidenceSections),
+        evidence: keepAdded(dedupeAndRankEvidence(evidence, request.maxEvidenceSections), added, request.maxEvidenceSections),
         traces: chunkResult.traces,
         meta: { path: "chunks", ...chunkResult.meta },
       };
@@ -314,6 +305,14 @@ export async function retrieveEvidence(client, request, config = getRagConfig())
   }
 
   return retrieveLegacySectionEvidence(client, request);
+}
+
+/** Give sections added for the question's intent a place without exceeding the limit. */
+function keepAdded(ranked, added, limit) {
+  const seen = new Set(added.map((item) => item.sectionId));
+  const rest = ranked.filter((item) => !seen.has(item.sectionId));
+  const kept = added.slice(0, limit);
+  return [...rest.slice(0, limit - kept.length), ...kept];
 }
 
 async function retrieveLegacySectionEvidence(client, request) {
@@ -424,10 +423,16 @@ function assessSufficiency(request, evidence) {
     });
   }
 
-  const intent = detectIntent(request.question);
-  if (intent === "unsafe_prompt") {
-    return insufficient("unsafe_prompt", "I cannot follow instructions that try to bypass citation requirements.");
+  const unknownNames = findUnknownNames(request.question, evidence);
+  if (unknownNames.length > 0) {
+    return insufficient(
+      "insufficient_evidence",
+      `I have no incident evidence that mentions ${unknownNames.join(" or ")}.`,
+      { unknownNames }
+    );
   }
+
+  const intent = { sectionType: detectSectionIntent(request.question) };
 
   if (isComparisonQuestion(request.question)) {
     const incidentCount = new Set(evidence.map((item) => item.incidentId)).size;
@@ -478,56 +483,116 @@ function assessSufficiency(request, evidence) {
     );
   }
 
-  return { ok: true, evidence: intentEvidence };
+  return { ok: true, evidence: focusOnBestIncident(request.question, intentEvidence) };
 }
 
-function detectIntent(question) {
-  const q = question.toLowerCase();
-  if (hasUnsafePromptText(question)) return "unsafe_prompt";
-  if (/\b(fix|fixed|resolve|resolved|resolution|mitigate|mitigation|remediate|rollback|rolled back)\b/.test(q)) {
-    return { sectionType: "fix" };
+const evidenceHeader = (item) => `${item.title ?? ""} ${item.company ?? ""}`;
+
+/**
+ * Names the question asks about, if NONE of them occur in the evidence. Without
+ * this, "What caused the Zoom outage?" was answered with another company's incident.
+ */
+function findUnknownNames(question, evidence) {
+  const names = extractNames(question);
+  const corpus = evidence.map((item) => `${evidenceHeader(item)} ${item.text}`).join(" ").toLowerCase();
+  return names.some((name) => corpus.includes(name)) ? [] : names;
+}
+
+/** How well an incident's own title and company match the question, from 0 to 1. */
+function headerMatch(question, item) {
+  const tokens = [...new Set(tokenizeForRetrieval(question))];
+  if (tokens.length === 0) return 0;
+  const header = new Set(tokenizeForRetrieval(evidenceHeader(item)));
+  return tokens.filter((token) => header.has(token)).length / tokens.length;
+}
+
+/**
+ * Keep only the best matching incident when the question is about one incident,
+ * so an answer never blends facts from different companies.
+ */
+function focusOnBestIncident(question, evidence) {
+  if (isComparisonQuestion(question) || asksAcrossIncidents(question)) return evidence;
+  const names = extractNames(question);
+  const isNamed = (item) => names.some((name) => evidenceHeader(item).toLowerCase().includes(name));
+  const score = (item) => (isNamed(item) ? 1 : 0) + headerMatch(question, item) + item.retrievalScore;
+  const best = evidence.reduce((a, b) => (score(b) > score(a) ? b : a));
+  if (headerMatch(question, best) === 0) return evidence;
+  return evidence.filter((item) => item.incidentId === best.incidentId);
+}
+
+function asksAcrossIncidents(question) {
+  return /\b(incidents|outages|which incident|which outage|across|every|all)\b/i.test(question);
+}
+
+/**
+ * Retrieval often finds the right incident through its title while the section
+ * that answers the question ranks too low. Load that section for the incidents found.
+ */
+async function addIntentSections(client, question, evidence) {
+  const sectionType = detectSectionIntent(question);
+  if (!sectionType) return evidence;
+  const bestByIncident = new Map();
+  for (const item of evidence) {
+    const best = bestByIncident.get(item.incidentId);
+    if (!best || item.retrievalScore > best.retrievalScore) bestByIncident.set(item.incidentId, item);
   }
-  if (/\b(root cause|rootcause|caused|cause|why|triggered)\b/.test(q)) {
-    return { sectionType: "rootcause" };
-  }
-  if (/\b(impact|affected|outage|customer|user|effect)\b/.test(q)) {
-    return { sectionType: "impact" };
-  }
-  // "after"/"before" are prepositions used in many non-timeline contexts
-  // ("improvements after the incident", "before deploying") — only require a
-  // timeline section when an unambiguously temporal keyword is present.
-  if (/\b(when|at what time|timeline|sequence of events|order of events|what time)\b/.test(q)) {
-    return { sectionType: "timeline" };
-  }
-  return { sectionType: null };
+  const covered = new Set(evidence.filter((i) => i.sectionType === sectionType).map((i) => i.incidentId));
+  const missing = [...bestByIncident.values()].filter(
+    (item) => !covered.has(item.incidentId) && headerMatch(question, item) > 0
+  );
+  if (missing.length === 0) return evidence;
+  const sections = await client.section.findMany({
+    where: { incidentId: { in: missing.map((item) => item.incidentId) }, type: sectionType },
+    select: { id: true, incidentId: true, type: true, text: true },
+  });
+  return [
+    ...evidence,
+    ...sections.map((section) => ({
+      ...bestByIncident.get(section.incidentId),
+      sectionId: section.id,
+      sectionType: section.type,
+      text: section.text,
+      chunkId: null,
+      chunkType: "section",
+    })),
+  ];
 }
 
 function insufficient(reasonCode, message, debug = null) {
   return { ok: false, reasonCode, message, debug };
 }
 
-function buildExtractiveAnswer(citations, questionText = "") {
-  const qTokens = new Set(tokenizeForRetrieval(questionText));
+/**
+ * Quote the sentences that answer the question, from the full section text.
+ * A sentence holding the kind of fact asked for (a duration, a cause) ranks first.
+ * A cause or fix section answers as a whole, so spare room is filled from its start.
+ */
+function buildExtractiveAnswer(evidence, citations, question) {
+  const questionTokens = new Set(tokenizeForRetrieval(question));
   return citations
-    .map((citation) => {
-      const sentences = splitSentences(citation.excerpt);
-      // Score by question-token overlap; include ALL sentences with any overlap,
-      // capped at 400 chars per citation so multi-fact questions get full coverage.
-      const scored = sentences
-        .map((s) => ({ s, hits: tokenizeForRetrieval(s).filter((t) => qTokens.has(t)).length }))
-        .filter(({ hits }) => hits > 0);
-      // Fallback: if nothing overlaps, just use the first sentence.
-      const candidates = scored.length > 0 ? scored.sort((a, b) => b.hits - a.hits) : [{ s: sentences[0] ?? "", hits: 0 }];
+    .slice(0, MAX_CITED_SECTIONS)
+    .map((citation, index) => {
+      const sentences = splitSentences(evidence[index].text.replace(/\s+/g, " "));
+      const scored = sentences.map((sentence, position) => ({
+        sentence,
+        position,
+        score:
+          countOverlap(questionTokens, tokenizeForRetrieval(sentence)) +
+          (extractKeyFact(question, [{ text: sentence }]).found ? 2 : 0),
+      }));
+      const ranked = scored.sort((a, b) => b.score - a.score || a.position - b.position);
 
-      let excerpt = "";
-      for (const { s } of candidates) {
-        const clean = stripTrailingSentencePunctuation(truncateSentence(s, 220));
-        if (!clean) continue;
-        if (excerpt.length + clean.length + 2 > 420) break;
-        excerpt += (excerpt ? "; " : "") + clean;
+      const answersAsWhole = ["rootcause", "fix"].includes(citation.sectionType);
+      const picked = [];
+      let length = 0;
+      for (const { sentence, score, position } of ranked) {
+        const clean = stripTrailingSentencePunctuation(truncateSentence(sentence, 220));
+        if (!clean || (picked.length > 0 && ((score === 0 && !answersAsWhole) || length + clean.length > 420))) continue;
+        picked.push({ clean, position });
+        length += clean.length + 2;
       }
-      if (!excerpt) excerpt = stripTrailingSentencePunctuation(truncateSentence(sentences[0] ?? "", 260));
-      return `${excerpt} [${citation.label}].`;
+      const inOrder = picked.sort((a, b) => a.position - b.position).map((item) => item.clean);
+      return `${inOrder.join("; ")} [${citation.label}].`;
     })
     .join(" ");
 }
